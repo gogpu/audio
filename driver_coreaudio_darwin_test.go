@@ -1,7 +1,7 @@
 // Copyright 2026 The gogpu Authors
 // SPDX-License-Identifier: MIT
 
-//go:build darwin && !ios && (amd64 || arm64)
+//go:build darwin && (amd64 || arm64)
 
 package audio
 
@@ -15,7 +15,7 @@ import (
 
 func TestCoreAudioDefault(t *testing.T) {
 	if _, ok := defaultDriver().(*CoreAudioDriver); !ok {
-		t.Fatal("expected Core Audio on macOS")
+		t.Fatal("expected Core Audio on macOS or iOS")
 	}
 }
 
@@ -34,7 +34,7 @@ func (tone *testTone) ReadFloat32s(b []float32) (int, error) {
 }
 
 // The default device may be missing on CI. Explicitly opt into a quiet
-// 440 Hz signal on the current macOS output, including a stop/start cycle.
+// 440 Hz signal on the current Apple output, including a stop/start cycle.
 func TestCoreAudioOutput(t *testing.T) {
 	if os.Getenv("GOGPU_TEST_COREAUDIO") != "1" {
 		t.Skip("set GOGPU_TEST_COREAUDIO=1 to play a test tone")

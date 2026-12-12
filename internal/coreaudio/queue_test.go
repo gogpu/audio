@@ -253,3 +253,54 @@ func TestAsyncFailure(t *testing.T) {
 		})
 	}
 }
+
+// A host can stop for an AVAudioSession interruption, then fail to start
+// while iOS still owns the route. Only an explicit retry should resume reads.
+func TestInterruptedPlaybackRetry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var d Driver
+		var first, retry fakeQueue
+		rejected := fakeQueue{fail: "start"}
+		current := &first
+		if err := d.open(48000, 2, 100, func(r, c int, token uintptr) (queue, error) {
+			return current.open(r, c, token)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		reads := 0
+		d.SetSource(sourceFunc(func(b []float32) (int, error) {
+			reads++
+			return len(b), nil
+		}))
+		if err := d.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.Stop(); err != nil {
+			t.Fatal(err)
+		}
+		current = &rejected
+		if err := d.Start(); !errors.Is(err, errDevice) || rejected.disposals != 1 {
+			t.Fatalf("rejected start: err=%v disposals=%d", err, rejected.disposals)
+		}
+		// Starting primes buffers, even if the OS rejects playback.
+		paused := reads
+		time.Sleep(5 * time.Second)
+		if paused != 2*bufferCount || reads != paused || d.Err() != nil {
+			t.Fatal("read or timed out while interrupted")
+		}
+		current = &retry
+		if err := d.Start(); err != nil {
+			t.Fatal(err)
+		}
+		completed(first.token, retry.id(), 1)
+		completed(rejected.token, retry.id(), 1)
+		completed(retry.token, retry.id(), 1)
+		synctest.Wait()
+		if reads != paused+bufferCount+1 || len(retry.enqueued) != bufferCount+1 {
+			t.Fatalf("expected only the new queue to refill, reads=%d enqueues=%d", reads, len(retry.enqueued))
+		}
+		if err := d.Close(); err != nil {
+			t.Fatal(err)
+		}
+	})
+}

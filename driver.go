@@ -4,7 +4,7 @@
 package audio
 
 // Driver is the platform audio output interface.
-// The platform implementations are WASAPI (Windows) and Core Audio (macOS).
+// The platform implementations are WASAPI (Windows) and Core Audio (macOS and iOS).
 // NullDriver is available for testing, headless use and unsupported targets.
 //
 // Drivers use a pull model: a background goroutine reads PCM data from the

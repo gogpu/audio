@@ -1,7 +1,7 @@
 // Copyright 2026 The gogpu Authors
 // SPDX-License-Identifier: MIT
 
-//go:build darwin && !ios && (amd64 || arm64)
+//go:build darwin && (amd64 || arm64)
 
 package coreaudio
 

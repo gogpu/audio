@@ -9,8 +9,8 @@
 <h1 align="center">audio</h1>
 
 <p align="center">
-  <strong>Pure Go audio engine for Windows, macOS, and Linux</strong><br>
-  Zero CGO. PCM output. WAV decoding. Mixing. Platform-native drivers.
+  <strong>Pure Go audio engine for Windows, macOS, iOS, and Linux</strong><br>
+  PCM output. WAV decoding. Mixing. Platform-native drivers.
 </p>
 
 <p align="center">
@@ -25,14 +25,14 @@
 
 ## Overview
 
-**audio** is a Pure Go audio engine for the [gogpu](https://github.com/gogpu) ecosystem. It provides low-latency PCM audio output, WAV decoding, and multi-channel mixing using platform-native APIs — without CGO.
+**audio** is a Pure Go audio engine for the [gogpu](https://github.com/gogpu) ecosystem. It provides low-latency PCM audio output, WAV decoding, and multi-channel mixing using platform-native APIs — without CGO in the audio package.
 
 Part of the [gogpu GPU computing ecosystem](https://github.com/gogpu) (~800K+ LOC Pure Go).
 
 ## Features
 
-- **Pure Go** — zero CGO on all platforms. Uses goffi/syscall for platform calls
-- **Platform-native drivers** — WASAPI (Windows), CoreAudio (macOS), PulseAudio (Linux)
+- **Pure Go** — uses goffi/syscall for platform calls. iOS app linking requires Apple tools.
+- **Platform-native drivers** — WASAPI (Windows), CoreAudio (macOS and iOS), PulseAudio (Linux)
 - **WAV decoder** — Pure Go WAV file parsing and playback
 - **Mixer** — multi-channel audio mixing with per-channel volume
 - **io.Reader streams** — composable audio pipeline (decoder → mixer → driver)
@@ -42,6 +42,10 @@ Part of the [gogpu GPU computing ecosystem](https://github.com/gogpu) (~800K+ LO
 
 Windows uses WASAPI. macOS on Apple Silicon and Intel uses Audio Queue Services
 through goffi. Linux support is tracked separately.
+
+iOS shares the Audio Queue driver. The host app manages `AVAudioSession`
+activation, interruptions, and media service resets. See the
+[iOS integration and validation guide](docs/ios.md) for build requirements.
 
 On macOS, use the default driver or pass `WithDriver(NewCoreAudioDriver())`
 to retain access to the driver's asynchronous `Err()`. It queues four
@@ -69,7 +73,7 @@ audio.Context (singleton, manages audio device)
     ▼
 Platform Driver (background goroutine → hardware)
     ├── WASAPI (Windows) ✅ — COM vtable via syscall.SyscallN
-    ├── Core Audio (macOS) — Audio Queue Services
+    ├── Core Audio (macOS and iOS) — Audio Queue Services
     └── PulseAudio (Linux) — planned
 ```
 
@@ -107,6 +111,7 @@ go run ./examples/mozart
 |----------|--------|--------|
 | Windows | WASAPI (COM vtable via syscall) | ✅ Working |
 | macOS amd64 / arm64 | Core Audio (AudioQueue via goffi) | Implemented, hardware validation pending |
+| iOS arm64 (device or simulator), amd64 (simulator) | Core Audio (AudioQueue via goffi) | Package cross-compiled, device and simulator playback pending |
 | Linux | PulseAudio (libpulse-simple via dlopen) | Planned |
 
 ## Ecosystem

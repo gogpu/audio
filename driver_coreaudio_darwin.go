@@ -1,13 +1,14 @@
 // Copyright 2026 The gogpu Authors
 // SPDX-License-Identifier: MIT
 
-//go:build darwin && !ios && (amd64 || arm64)
+//go:build darwin && (amd64 || arm64)
 
 package audio
 
 import "github.com/gogpu/audio/internal/coreaudio"
 
-// CoreAudioDriver routes interleaved float PCM to the default macOS output.
+// CoreAudioDriver routes interleaved float PCM to the default macOS or iOS output.
+// On iOS the host activates AVAudioSession and handles interruptions.
 // A source must return promptly and must not call lifecycle methods from a read.
 type CoreAudioDriver struct{ inner coreaudio.Driver }
 
@@ -15,7 +16,7 @@ var _ Driver = (*CoreAudioDriver)(nil)
 
 func defaultDriver() Driver { return NewCoreAudioDriver() }
 
-// NewCoreAudioDriver creates an unopened macOS Audio Queue driver.
+// NewCoreAudioDriver creates an unopened Audio Queue driver.
 func NewCoreAudioDriver() *CoreAudioDriver { return &CoreAudioDriver{} }
 
 // Open allocates four buffers with a combined duration of about bufferSizeMs.

@@ -6,7 +6,8 @@
 //
 // Platform drivers:
 //   - Windows: WASAPI (Windows Audio Session API)
-//   - macOS: CoreAudio (AudioQueue via goffi)
+//   - macOS and iOS: Core Audio (Audio Queue via goffi)
+//     with host-managed AVAudioSession on iOS
 //   - Other targets: NullDriver
 //
 // This package is part of the gogpu ecosystem (https://github.com/gogpu).
