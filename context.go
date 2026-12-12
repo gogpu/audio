@@ -54,8 +54,8 @@ func WithChannels(ch int) Option {
 	}
 }
 
-// WithDriver sets a specific audio driver. If not set, NullDriver is used
-// until platform drivers are implemented.
+// WithDriver overrides the default platform driver. Use &NullDriver{} for
+// explicit silent output, including on hosts without an audio server.
 func WithDriver(d Driver) Option {
 	return func(c *Context) {
 		c.driver = d

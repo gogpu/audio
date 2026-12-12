@@ -40,7 +40,7 @@ Part of the [gogpu GPU computing ecosystem](https://github.com/gogpu) (~800K+ LO
 
 ## Status
 
-Windows audio output working (WASAPI). macOS and Linux drivers planned.
+Windows uses WASAPI. Linux amd64 and arm64 use PulseAudio. A macOS driver is planned.
 
 ## Architecture
 
@@ -57,7 +57,7 @@ audio.Context (singleton, manages audio device)
 Platform Driver (background goroutine → hardware)
     ├── WASAPI (Windows) ✅ — COM vtable via syscall.SyscallN
     ├── CoreAudio (macOS) — planned
-    └── PulseAudio (Linux) — planned
+    └── PulseAudio (Linux) — asynchronous libpulse via goffi
 ```
 
 ## API
@@ -67,15 +67,21 @@ package audio
 
 // Create audio context (one per application)
 ctx, err := audio.NewContext()
+if err != nil {
+    return err
+}
 defer ctx.Close()
 
 // Play a WAV file
 player, err := ctx.PlayWAV(wavData)
+if err != nil {
+    return err
+}
 player.SetVolume(0.8)
 
 // Play from io.Reader stream
-player, err := ctx.NewPlayer(pcmReader)
-player.Play()
+stream := ctx.NewPlayer(pcmReader)
+stream.Play()
 ```
 
 ## Examples
@@ -94,7 +100,15 @@ go run ./examples/mozart
 |----------|--------|--------|
 | Windows | WASAPI (COM vtable via syscall) | ✅ Working |
 | macOS | CoreAudio (AudioQueue via goffi) | Planned |
-| Linux | PulseAudio (libpulse-simple via dlopen) | Planned |
+| Linux amd64, arm64 | PulseAudio or PipeWire-Pulse via libpulse | Implemented |
+
+### Linux playback
+
+The default driver loads `libpulse.so.0` dynamically. Building with `CGO_ENABLED=0` needs no PulseAudio headers. Run a PulseAudio server or PipeWire with its Pulse service. An unavailable server returns an error from `NewContext`. For deliberate silence in tests, pass `audio.WithDriver(&audio.NullDriver{})`.
+
+On Linux, pass `audio.WithDriver(audio.NewPulseDriver())` and retain the driver to inspect `Err()` and `Underruns()`. The driver reports a broken connection or stalled playback through `Err()`. Close the context before creating a fresh one. The underrun count tracks distinct underflow positions observed on the server. Several events in one polling interval can be coalesced.
+
+To run the optional playback test, point `PULSE_SERVER` at an isolated test server with an available sink and set `GOGPU_AUDIO_TEST_PULSE=1`. Run `go test -count=1 -run '^TestPulsePlayback$' -v .`.
 
 ## Ecosystem
 
