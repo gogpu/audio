@@ -109,6 +109,20 @@ The default driver loads `libpulse.so.0` dynamically. Building with `CGO_ENABLED
 
 On Linux, pass `audio.WithDriver(audio.NewPulseDriver())` and retain the driver to inspect `Err()` and `Underruns()`. The driver reports a broken connection or stalled playback through `Err()`. Close the context before creating a fresh one. The underrun count tracks distinct underflow positions observed on the server. Several events in one polling interval can be coalesced.
 
+The Linux driver labels interleaved surround samples in the order below.
+Other channel counts use the libpulse default. The server can remix a stream
+to match the selected sink, so check the sink layout for discrete playback.
+
+| Channels | Sample order within each frame |
+| --- | --- |
+| 4 | FL FR BL BR |
+| 6 | FL FR FC LFE SL SR |
+| 8 | FL FR FC LFE BL BR SL SR |
+| 12 | FL FR FC LFE BL BR SL SR TFL TFR TBL TBR |
+
+F, B and S indicate front, back and side. T marks a top speaker.
+L, R and C indicate left, right and center. LFE carries low-frequency effects.
+
 To run the optional playback test, point `PULSE_SERVER` at an isolated test server with an available sink and set `GOGPU_AUDIO_TEST_PULSE=1`. Run `go test -count=1 -run '^TestPulsePlayback$' -v .`.
 
 ## Ecosystem

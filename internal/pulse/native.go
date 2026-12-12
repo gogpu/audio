@@ -27,7 +27,7 @@ type bindings struct {
 	mainNew, mainFree, mainIterate, mainAPI               function
 	ctxNew, ctxConnect, ctxState, ctxDisconnect, ctxUnref function
 	pcmNew, pcmConnect, pcmState, pcmDisconnect, pcmUnref function
-	pcmWritable, pcmWrite, pcmUnderflow                   function
+	pcmWritable, pcmWrite, pcmUnderflow, mapParse         function
 }
 
 // Let the runtime linker honor its configured search paths first. FreeBSD
@@ -87,6 +87,7 @@ func (b *bindings) bind(h unsafe.Pointer) error {
 	bind(&b.ctxState, "pa_context_get_state", integer, ptr)
 	bind(&b.ctxDisconnect, "pa_context_disconnect", void, ptr)
 	bind(&b.ctxUnref, "pa_context_unref", void, ptr)
+	bind(&b.mapParse, "pa_channel_map_parse", ptr, ptr, ptr)
 	bind(&b.pcmNew, "pa_stream_new", ptr, ptr, ptr, ptr, ptr)
 	bind(&b.pcmConnect, "pa_stream_connect_playback", integer, ptr, ptr, ptr, flags, ptr, ptr)
 	bind(&b.pcmState, "pa_stream_get_state", integer, ptr)
@@ -210,9 +211,52 @@ func (n *native) contextFree(ctx unsafe.Pointer) {
 	}
 }
 
+// pa_channel_map has a channel count and an aligned array of
+// PA_CHANNELS_MAX pa_channel_position_t values (C enums).
+type channelMap struct {
+	channels  uint8
+	positions [32]int32
+}
+
+// Pulse's default maps can reorder surround channels. Describe the source
+// order explicitly, leaving other widths to the library as before.
+func (n *native) streamMap(channels int) (*channelMap, error) {
+	const front = "front-left,front-right"
+	const rear = "rear-left,rear-right"
+	const sides = "side-left,side-right"
+	const center = front + ",front-center,lfe"
+	const surround = center + "," + rear + "," + sides
+	var layout string
+	switch channels {
+	case 4:
+		layout = front + "," + rear
+	case 6:
+		layout = center + "," + sides
+	case 8:
+		layout = surround
+	case 12:
+		layout = surround + ",top-front-left,top-front-right,top-rear-left,top-rear-right"
+	default:
+		return nil, nil
+	}
+	m := new(channelMap)
+	name := &[]byte(layout + "\x00")[0]
+	if _, err := n.pointer(&n.mapParse, addr(&m), addr(&name)); err != nil {
+		return nil, err
+	}
+	if int(m.channels) != channels {
+		return nil, fmt.Errorf("pulse: parsed %d channels, want %d", m.channels, channels)
+	}
+	return m, nil
+}
+
 func (n *native) streamNew(ctx unsafe.Pointer, rate, channels int) (unsafe.Pointer, error) {
 	if rate <= 0 || rate > math.MaxUint32 || channels <= 0 || channels > 32 {
 		return nil, errors.New("pulse: invalid sample specification")
+	}
+	layout, err := n.streamMap(channels)
+	if err != nil {
+		return nil, err
 	}
 	// pa_sample_spec. Both supported architectures use PA_SAMPLE_FLOAT32LE.
 	spec := struct {
@@ -222,7 +266,7 @@ func (n *native) streamNew(ctx unsafe.Pointer, rate, channels int) (unsafe.Point
 	}{5, uint32(rate), uint8(channels)}
 	p := addr(&spec)
 	name := &[]byte("Playback\x00")[0]
-	return n.pointer(&n.pcmNew, addr(&ctx), addr(&name), addr(&p), addr(&n.null))
+	return n.pointer(&n.pcmNew, addr(&ctx), addr(&name), addr(&p), addr(&layout))
 }
 
 func (n *native) streamConnect(stream unsafe.Pointer, targetBytes int) error {
