@@ -1,7 +1,7 @@
 // Copyright 2026 The gogpu Authors
 // SPDX-License-Identifier: MIT
 
-//go:build linux && !android && (amd64 || arm64)
+//go:build ((linux && !android) || (freebsd && gogpu_pulse)) && (amd64 || arm64)
 
 package pulse
 
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime"
 	"sync"
 	"unsafe"
 
@@ -29,10 +30,26 @@ type bindings struct {
 	pcmWritable, pcmWrite, pcmUnderflow                   function
 }
 
+// Let the runtime linker honor its configured search paths first. FreeBSD
+// ports normally install under /usr/local, which can be missing from the
+// linker's hints in a minimal jail.
+func loadPulseLibrary(goos string, load func(string) (unsafe.Pointer, error)) (unsafe.Pointer, error) {
+	const soname = "libpulse.so.0"
+	h, err := load(soname)
+	if err == nil || goos != "freebsd" {
+		return h, err
+	}
+	h, fallbackErr := load("/usr/local/lib/" + soname)
+	if fallbackErr != nil {
+		return nil, errors.Join(err, fallbackErr)
+	}
+	return h, nil
+}
+
 // Successful loads keep one dlopen reference for the lifetime of the process.
 // Only immutable call interfaces are shared between sessions.
 var pulseBindings = sync.OnceValues(func() (*bindings, error) {
-	h, err := ffi.LoadLibrary("libpulse.so.0")
+	h, err := loadPulseLibrary(runtime.GOOS, ffi.LoadLibrary)
 	if err != nil {
 		return nil, err
 	}

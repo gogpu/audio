@@ -40,7 +40,7 @@ Part of the [gogpu GPU computing ecosystem](https://github.com/gogpu) (~800K+ LO
 
 ## Status
 
-Windows uses WASAPI. Linux amd64 and arm64 use PulseAudio. A macOS driver is planned.
+Windows uses WASAPI. Linux amd64 and arm64 use PulseAudio. [FreeBSD](docs/freebsd.md) can opt in to the same driver. A macOS driver is planned.
 
 ## Architecture
 
@@ -101,6 +101,7 @@ go run ./examples/mozart
 | Windows | WASAPI (COM vtable via syscall) | ✅ Working |
 | macOS | CoreAudio (AudioQueue via goffi) | Planned |
 | Linux amd64, arm64 | PulseAudio or PipeWire-Pulse via libpulse | Implemented |
+| FreeBSD amd64, arm64 | [PulseAudio with `gogpu_pulse`](docs/freebsd.md) | Cross-compiled, native playback pending |
 
 ### Linux playback
 

@@ -1,7 +1,7 @@
 // Copyright 2026 The gogpu Authors
 // SPDX-License-Identifier: MIT
 
-//go:build linux && !android && (amd64 || arm64)
+//go:build ((linux && !android) || (freebsd && gogpu_pulse)) && (amd64 || arm64)
 
 package audio
 
@@ -44,7 +44,7 @@ func (f pulseSource) ReadFloat32s(b []float32) (int, error) { return f(b) }
 func TestPulseLifecycle(t *testing.T) {
 	d, ok := defaultDriver().(*PulseDriver)
 	if !ok {
-		t.Fatal("missing Linux output")
+		t.Fatal("missing PulseAudio output")
 	}
 	if d.Start() == nil {
 		t.Fatal("start before open")

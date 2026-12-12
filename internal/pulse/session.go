@@ -1,7 +1,7 @@
 // Copyright 2026 The gogpu Authors
 // SPDX-License-Identifier: MIT
 
-//go:build linux && !android && (amd64 || arm64)
+//go:build ((linux && !android) || (freebsd && gogpu_pulse)) && (amd64 || arm64)
 
 // Package pulse drives the asynchronous libpulse API using a nonblocking
 // main loop. Each Session has one owner and no callbacks from C into Go.

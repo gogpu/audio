@@ -1,7 +1,7 @@
 // Copyright 2026 The gogpu Authors
 // SPDX-License-Identifier: MIT
 
-//go:build linux && !android && (amd64 || arm64)
+//go:build ((linux && !android) || (freebsd && gogpu_pulse)) && (amd64 || arm64)
 
 package audio
 
@@ -44,7 +44,7 @@ type playbackSession interface {
 
 var _ Driver = (*PulseDriver)(nil)
 
-// NewPulseDriver creates an unopened Linux playback driver. Pass it to
+// NewPulseDriver creates an unopened PulseAudio playback driver. Pass it to
 // WithDriver to retain access to Err and Underruns during playback.
 func NewPulseDriver() *PulseDriver { return &PulseDriver{} }
 
