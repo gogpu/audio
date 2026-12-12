@@ -40,7 +40,20 @@ Part of the [gogpu GPU computing ecosystem](https://github.com/gogpu) (~800K+ LO
 
 ## Status
 
-Windows audio output working (WASAPI). macOS and Linux drivers planned.
+Windows uses WASAPI. macOS on Apple Silicon and Intel uses Audio Queue Services
+through goffi. Linux support is tracked separately.
+
+On macOS, use the default driver or pass `WithDriver(NewCoreAudioDriver())`
+to retain access to the driver's asynchronous `Err()`. It queues four
+interleaved float buffers. A callback returns buffer identifiers to the
+worker. It never invokes the mixer. Stop waits for source reads and releases
+the queue. Start primes a fresh queue with the same source. After a device
+failure, close the driver and reopen it.
+
+Run `GOGPU_TEST_COREAUDIO=1 go test -count=1 -v -run '^TestCoreAudioOutput$' .`
+on a Mac with an output device. This opt-in test plays two short 440 Hz tones.
+It checks queue progress and shutdown. Verify the output separately by listening
+or recording a loopback. Headless applications can pass `WithDriver(&NullDriver{})`.
 
 ## Architecture
 
@@ -56,7 +69,7 @@ audio.Context (singleton, manages audio device)
     ▼
 Platform Driver (background goroutine → hardware)
     ├── WASAPI (Windows) ✅ — COM vtable via syscall.SyscallN
-    ├── CoreAudio (macOS) — planned
+    ├── Core Audio (macOS) — Audio Queue Services
     └── PulseAudio (Linux) — planned
 ```
 
@@ -93,7 +106,7 @@ go run ./examples/mozart
 | Platform | Driver | Status |
 |----------|--------|--------|
 | Windows | WASAPI (COM vtable via syscall) | ✅ Working |
-| macOS | CoreAudio (AudioQueue via goffi) | Planned |
+| macOS amd64 / arm64 | Core Audio (AudioQueue via goffi) | Implemented, hardware validation pending |
 | Linux | PulseAudio (libpulse-simple via dlopen) | Planned |
 
 ## Ecosystem
