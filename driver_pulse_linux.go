@@ -129,11 +129,36 @@ func (d *PulseDriver) Start() error {
 	return nil
 }
 
+// A newly started sink can accept the initial queue before its clock
+// begins consuming it. PulseAudio's null sink may take two seconds.
+// Filling the same grant over several polls is not a server refill.
+type playbackWatch struct {
+	last            time.Time
+	remaining       int
+	primed, running bool
+}
+
+func (w *playbackWatch) wrote(now time.Time, writable, written int) {
+	if w.primed && writable > w.remaining {
+		w.running = true
+	}
+	w.primed = true
+	w.remaining = writable - written
+	w.last = now
+}
+
+func (w *playbackWatch) stalled(now time.Time, timeout time.Duration) bool {
+	if !w.running {
+		timeout = max(timeout, 2500*time.Millisecond)
+	}
+	return now.Sub(w.last) > timeout
+}
+
 func (d *PulseDriver) run() {
 	defer close(d.done)
 	ticker := time.NewTicker(d.interval)
 	defer ticker.Stop()
-	last := time.Now()
+	watch := playbackWatch{last: time.Now()}
 	for {
 		n, underrun, err := d.session.Poll()
 		if err != nil {
@@ -151,8 +176,8 @@ func (d *PulseDriver) run() {
 				d.setFailure(err)
 				return
 			}
-			last = time.Now()
-		} else if time.Since(last) > d.timeout {
+			watch.wrote(time.Now(), n, samples*4)
+		} else if watch.stalled(time.Now(), d.timeout) {
 			d.setFailure(errors.New("audio: PulseAudio playback stalled"))
 			return
 		}

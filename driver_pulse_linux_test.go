@@ -201,3 +201,33 @@ func TestPulseNoServer(t *testing.T) {
 	}
 	silent.Close()
 }
+
+func TestPulsePlaybackWatch(t *testing.T) {
+	now := time.Unix(0, 0)
+	w := playbackWatch{last: now}
+	check := func(timeout, want time.Duration) {
+		t.Helper()
+		if w.stalled(now.Add(want), timeout) || !w.stalled(now.Add(want+time.Nanosecond), timeout) {
+			t.Fatalf("expected stall only after %s with %+v", want, w)
+		}
+	}
+	const normal = 500 * time.Millisecond
+	const starting = 2500 * time.Millisecond
+	check(normal, starting)
+	check(3*time.Second, 3*time.Second)
+	// The server's initial grant may be larger than our per-poll bound.
+	w.wrote(now, 12000, 7680)
+	check(normal, starting)
+	now = now.Add(time.Millisecond)
+	w.wrote(now, 4320, 4320)
+	check(normal, starting)
+	// A fresh request proves consumption. Keep normal freeze detection
+	// even when the next grant is split into multiple writes again.
+	now = now.Add(2 * time.Second)
+	w.wrote(now, 8192, 7680)
+	check(normal, normal)
+	now = now.Add(time.Millisecond)
+	w.wrote(now, 512, 512)
+	check(normal, normal)
+	check(3*time.Second, 3*time.Second)
+}
