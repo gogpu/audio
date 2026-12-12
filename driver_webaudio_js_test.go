@@ -235,3 +235,41 @@ func TestWebAudioFailures(t *testing.T) {
 		})
 	}
 }
+
+// A silent Chromium sink on a 44.1 kHz graph advances 1,792 or 1,920
+// frames at once. A 20 ms default queue previously drained on every step.
+func TestWebAudioCoarseClock(t *testing.T) {
+	f := webMock(t)
+	f.ctx.Set("baseLatency", .042675736961451244)
+	d := NewWebAudioDriver()
+	if err := d.Open(44100, 2, 20); err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	r := &webAudioRun{timer: time.NewTimer(time.Hour)}
+	d.run = r
+	frames := 0
+	for i := range 24 {
+		f.ctx.Set("currentTime", float64(frames)/44100)
+		if err := d.pump(r); err != nil {
+			t.Fatal(err)
+		}
+		if i%3 == 2 {
+			frames += 1792
+		} else {
+			frames += 1920
+		}
+	}
+	if d.Underruns() != 0 {
+		t.Fatalf("queue drained %d times with %d frames per node", d.Underruns(), d.frames)
+	}
+	if len(f.starts) <= webQueueSize {
+		t.Fatal("no refills")
+	}
+	for i := 1; i < len(f.starts); i++ {
+		delta := (f.starts[i]-f.starts[i-1])*44100 - float64(d.frames)
+		if delta < -1e-7 || delta > 1e-7 {
+			t.Fatalf("noncontiguous schedule at %d", i)
+		}
+	}
+}

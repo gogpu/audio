@@ -24,7 +24,10 @@ explicitly for headless use.
 
 The driver accepts mono or stereo float32 PCM at 8–96 kHz and buffer
 requests of 1–1000 ms, subject to browser support. It schedules four
-blocks on the audio clock, with at least 128 frames each. Keep source
+blocks on the audio clock, with at least 128 frames each. When the graph
+reports baseLatency, the queue covers at least two reported periods up to
+the one-second request limit. This leaves time to refill on coarse output
+clocks and can increase buffering on high-latency devices. Keep source
 reads short and synchronous. Long main-thread work and throttled tabs
 can exhaust the queue. `Underruns()` counts scheduler gaps.
 `Stop()` cancels queued audio, so a restart continues from the next source

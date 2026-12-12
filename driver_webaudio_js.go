@@ -75,11 +75,23 @@ func (d *WebAudioDriver) Open(sampleRate, channels, bufferSizeMs int) error {
 	// do not need independent resampling. Keep at least 128 frames per block.
 	frames := max(128, (sampleRate*bufferSizeMs+1000*webQueueSize-1)/(1000*webQueueSize))
 	err := webCall(func() {
+		d.context = ctor.New(map[string]any{"sampleRate": sampleRate})
+		// The graph clock may advance by an output period at a time.
+		// Cover two such periods so one coarse update cannot exhaust the
+		// entire queue. Bound the extra latency to the 1 s request limit.
+		if base := d.context.Get("baseLatency"); base.Type() == js.TypeNumber {
+			if seconds := base.Float(); seconds > 0 && !math.IsInf(seconds, 1) {
+				frames = max(frames, int(math.Ceil(min(1., 2*seconds)*float64(sampleRate)/webQueueSize)))
+			}
+		}
 		d.plane = js.Global().Get("Float32Array").New(frames)
 		d.bytes = js.Global().Get("Uint8Array").New(d.plane.Get("buffer"))
-		d.context = ctor.New(map[string]any{"sampleRate": sampleRate})
 	})
 	if err != nil {
+		if d.context.Truthy() {
+			_ = webCall(func() { webPromise(d.context, "close") })
+			d.context = js.Undefined()
+		}
 		return err
 	}
 	d.rate, d.channels, d.frames = sampleRate, channels, frames
