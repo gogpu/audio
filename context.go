@@ -140,13 +140,19 @@ func (c *Context) NewPlayer(src io.Reader) *Player {
 }
 
 // PlayWAV decodes WAV data and starts playback immediately.
-// Returns the player for volume/pause/stop control.
+// Mono and stereo audio are converted to the context layout and rate
+// (8–192 kHz). Mono feeds both channels. Stereo is averaged for mono.
+// Other layouts must already match. Returns the player for playback control.
 func (c *Context) PlayWAV(data []byte) (*Player, error) {
 	dec, err := DecodeWAV(data)
 	if err != nil {
 		return nil, err
 	}
-	p := c.NewPlayer(dec)
+	src, err := newWAVPlayback(dec, c.sampleRate, c.channels)
+	if err != nil {
+		return nil, err
+	}
+	p := c.NewPlayer(src)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.done {
