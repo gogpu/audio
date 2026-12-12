@@ -62,8 +62,8 @@ type waveFormatEx struct {
 
 // DLLs and procedures.
 var (
-	ole32    = windows.NewLazyDLL("ole32.dll")
-	kernel32 = windows.NewLazyDLL("kernel32.dll")
+	ole32    = windows.NewLazySystemDLL("ole32.dll")
+	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 
 	procCoInitializeEx   = ole32.NewProc("CoInitializeEx")
 	procCoCreateInstance = ole32.NewProc("CoCreateInstance")
@@ -192,6 +192,18 @@ type iAudioClient struct {
 
 // Initialize sets up the audio stream between the client and the device.
 func (c *iAudioClient) Initialize(shareMode, streamFlags uint32, bufferDuration, periodicity int64, format *waveFormatEx) error {
+	// REFERENCE_TIME occupies two stack slots on 32-bit Windows.
+	if unsafe.Sizeof(uintptr(0)) == 4 {
+		hr, _, _ := syscall.SyscallN(c.vtbl.Initialize, uintptr(unsafe.Pointer(c)),
+			uintptr(shareMode), uintptr(streamFlags),
+			uintptr(bufferDuration), uintptr(bufferDuration>>32),
+			uintptr(periodicity), uintptr(periodicity>>32),
+			uintptr(unsafe.Pointer(format)), 0)
+		if hr != 0 {
+			return fmt.Errorf("IAudioClient.Initialize: HRESULT 0x%08X", hr)
+		}
+		return nil
+	}
 	hr, _, _ := syscall.SyscallN(
 		c.vtbl.Initialize,
 		uintptr(unsafe.Pointer(c)),
@@ -248,7 +260,7 @@ func (c *iAudioClient) Start() error {
 // Stop pauses audio streaming.
 func (c *iAudioClient) Stop() error {
 	hr, _, _ := syscall.SyscallN(c.vtbl.Stop, uintptr(unsafe.Pointer(c)))
-	if hr != 0 {
+	if hr != 0 && hr != 1 { // S_FALSE means already stopped.
 		return fmt.Errorf("IAudioClient.Stop: HRESULT 0x%08X", hr)
 	}
 	return nil
@@ -411,17 +423,22 @@ func createEvent() (uintptr, error) {
 	return h, nil
 }
 
-// waitForSingleObject waits for an event with a timeout in milliseconds.
-func waitForSingleObject(handle uintptr, milliseconds uint32) {
-	procWaitForSingleObject.Call(handle, uintptr(milliseconds))
+// Timeouts still probe padding, so a disconnected device cannot leave
+// playback asleep forever when its notification event stops firing.
+func waitForSingleObject(handle uintptr, milliseconds uint32) error {
+	status, _, err := procWaitForSingleObject.Call(handle, uintptr(milliseconds))
+	switch status {
+	case windows.WAIT_OBJECT_0, uintptr(windows.WAIT_TIMEOUT):
+		return nil
+	default:
+		return fmt.Errorf("WaitForSingleObject (0x%08X): %w", status, err)
+	}
 }
 
-// closeHandle closes a Windows handle.
-func closeHandle(handle uintptr) {
-	procCloseHandle.Call(handle)
-}
-
-// referenceTimeFromMs converts milliseconds to REFERENCE_TIME (100ns units).
-func referenceTimeFromMs(ms int) int64 {
-	return int64(ms) * 10000
+func closeHandle(handle uintptr) error {
+	ok, _, err := procCloseHandle.Call(handle)
+	if ok == 0 {
+		return fmt.Errorf("CloseHandle: %w", err)
+	}
+	return nil
 }

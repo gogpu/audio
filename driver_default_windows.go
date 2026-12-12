@@ -7,35 +7,46 @@ package audio
 
 import "github.com/gogpu/audio/internal/wasapi"
 
-// wasapiWrapper adapts internal/wasapi.Driver to the audio.Driver interface.
-// This is necessary because wasapi.Driver.SetSource takes wasapi.Source
-// (to avoid circular imports), while audio.Driver.SetSource takes
-// audio.ReadFloat32er. Both interfaces have identical method signatures,
-// so audio.ReadFloat32er satisfies wasapi.Source via Go structural typing.
-type wasapiWrapper struct {
-	inner *wasapi.Driver
+// WASAPIDriver plays interleaved float32 PCM on the default Windows
+// endpoint in shared mode. Its zero value is ready for use. Do not copy
+// a driver after first use. Source reads must return promptly and must
+// not call Start, Stop, Open or Close on this driver.
+type WASAPIDriver struct {
+	inner wasapi.Driver
 }
 
-func (w *wasapiWrapper) Open(sampleRate, channels, bufferSizeMs int) error {
+// NewWASAPIDriver returns an unopened Windows driver for direct playback.
+func NewWASAPIDriver() *WASAPIDriver { return &WASAPIDriver{} }
+
+// Err reports the first terminal error until the next Open attempt.
+// After endpoint loss, close the driver before reopening it.
+func (w *WASAPIDriver) Err() error { return w.inner.Err() }
+
+// Open prepares the shared endpoint. Windows selects its actual buffer size.
+func (w *WASAPIDriver) Open(sampleRate, channels, bufferSizeMs int) error {
 	return w.inner.Open(sampleRate, channels, bufferSizeMs)
 }
 
-func (w *wasapiWrapper) SetSource(src ReadFloat32er) {
+// SetSource replaces the PCM source. A nil source produces silence.
+func (w *WASAPIDriver) SetSource(src ReadFloat32er) {
 	w.inner.SetSource(src)
 }
 
-func (w *wasapiWrapper) Start() error {
+// Start primes the buffer and starts playback.
+func (w *WASAPIDriver) Start() error {
 	return w.inner.Start()
 }
 
-func (w *wasapiWrapper) Stop() error {
+// Stop pauses playback and waits for the current source read.
+func (w *WASAPIDriver) Stop() error {
 	return w.inner.Stop()
 }
 
-func (w *wasapiWrapper) Close() error {
+// Close waits for all source reads and COM cleanup to finish.
+func (w *WASAPIDriver) Close() error {
 	return w.inner.Close()
 }
 
 func defaultDriver() Driver {
-	return &wasapiWrapper{inner: wasapi.New()}
+	return NewWASAPIDriver()
 }
