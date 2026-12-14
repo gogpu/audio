@@ -1,5 +1,9 @@
 name: CI
 
+# Go: the test matrix runs the newest Go release (stable alias, auto-following);
+# test-minimum runs the go.mod floor with GOTOOLCHAIN=local; readme-parity keeps
+# go.mod's go line and the README requirements line in agreement (shared action).
+
 env:
   CGO_ENABLED: "0"
   # Never download a newer Go behind our back: the job must run the Go it asked for.
@@ -24,7 +28,6 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        go-version: ['1.27']
 
     steps:
     - name: Checkout code
@@ -33,7 +36,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@v5
       with:
-        go-version: ${{ matrix.go-version }}
+        go-version: stable
         cache: true
 
     - name: Download dependencies
@@ -45,13 +48,14 @@ jobs:
     - name: Build all packages
       run: go build ./...
 
+  # Unit tests - cross-platform on the newest Go release (stable alias; the floor is test-minimum)
   test:
-    name: Test - ${{ matrix.os }}
+    name: Test - ${{ matrix.os }} - Go ${{ matrix.go-version }}
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        go-version: ['1.27']
+        go-version: [stable]
 
     steps:
     - name: Checkout code
@@ -78,11 +82,47 @@ jobs:
       run: go test -coverprofile=coverage.out -covermode=atomic ./...
 
     - name: Upload coverage to Codecov
-      if: matrix.os == 'ubuntu-latest'
+      if: matrix.os == 'ubuntu-latest' && matrix.go-version == 'stable'
       uses: codecov/codecov-action@v5
       with:
         files: coverage.out
         use_oidc: true
+
+  # The go.mod `go` line is the promise to every importer. setup-go reads it from
+  # go-version-file; GOTOOLCHAIN=local (workflow env) keeps the job on exactly that toolchain.
+  test-minimum:
+    name: Test - ubuntu-latest - Go minimum
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+        cache: true
+
+    - name: Go version
+      run: go version
+
+    - name: Run tests
+      run: go test -count=1 ./...
+
+  # The Go-version statement: go.mod's `go` line is the source of truth and the README
+  # carries exactly one line `**Requirements:** Go <V> or newer` — no other Go-version
+  # claim, no static Go-version badge. Fails closed.
+  readme-parity:
+    name: Requirements parity
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Check Go-version statement
+      uses: ./.github/actions/check-go-version-statement
 
   lint:
     name: Lint
@@ -95,7 +135,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@v5
       with:
-        go-version: '1.27'
+        go-version: stable
         cache: true
 
     - name: Run golangci-lint
@@ -115,7 +155,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@v5
       with:
-        go-version: '1.27'
+        go-version: stable
         cache: true
 
     - name: Check formatting
@@ -128,3 +168,26 @@ jobs:
           exit 1
         fi
         echo "All files are properly formatted"
+
+  # The one check the branch protection is meant to require. The protection still
+  # lists "Build - ubuntu-latest" and "Lint" today; switching it to this gate is a
+  # settings change and the owner's decision. Every job that must pass goes into
+  # needs, so adding a job or a matrix entry never touches the protection. if: always()
+  # and the explicit result check are both needed: a job skipped because a job it
+  # needs failed or was cancelled counts as passed for a required check, so without
+  # them a red PR could go green.
+  required:
+    name: Required checks
+    if: always()
+    needs: [build, test, test-minimum, readme-parity, lint, formatting]
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Every required job succeeded
+      env:
+        RESULTS: ${{ join(needs.*.result, ' ') }}
+      run: |
+        echo "results: $RESULTS"
+        for r in $RESULTS; do
+          if [ "$r" != success ]; then echo "::error::a required job ended with: $r"; exit 1; fi
+        done
