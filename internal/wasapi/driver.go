@@ -7,108 +7,43 @@ package wasapi
 
 import (
 	"fmt"
-	"runtime"
-	"sync"
 	"unsafe"
 )
 
-// Source provides interleaved float32 PCM samples.
-// This mirrors audio.ReadFloat32er to avoid circular imports.
-type Source interface {
-	ReadFloat32s(buf []float32) (int, error)
-}
-
-// Driver implements audio output using the Windows Audio Session API
-// (WASAPI) in shared mode with event-driven buffering.
-//
-// The driver uses COM interfaces via syscall.SyscallN (zero CGO).
-// A dedicated goroutine (locked to its OS thread) owns all COM state:
-// initialization, the audio pull loop, and teardown.
+// Driver owns one event-driven shared WASAPI stream.
 type Driver struct {
-	mu     sync.Mutex
-	source Source
-
-	sampleRate int
-	channels   int
-
-	// COM objects -- owned by the audio goroutine.
-	enumerator   *iMMDeviceEnumerator
-	device       *iMMDevice
-	client       *iAudioClient
-	render       *iAudioRenderClient
-	event        uintptr // Windows event handle for buffer notification
-	bufferFrames uint32
-
-	// mixBuf is a reusable scratch buffer sized to bufferFrames*channels.
-	mixBuf []float32
-
-	done    chan struct{} // closed by Close to signal the audio goroutine
-	stopped chan struct{} // closed by the audio goroutine when it exits
-	running bool
+	worker
 }
 
-// New creates a new WASAPI audio driver.
-func New() *Driver {
-	return &Driver{}
-}
-
-// Open initializes COM on a dedicated OS thread, obtains the default
-// audio playback device, and prepares a shared-mode WASAPI stream.
-// The stream does not begin playing until Start is called.
+// Open initializes the default playback device on a dedicated OS thread.
 func (d *Driver) Open(sampleRate, channels, bufferSizeMs int) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	if d.running {
-		return fmt.Errorf("wasapi: driver already open")
-	}
-
-	d.sampleRate = sampleRate
-	d.channels = channels
-	d.done = make(chan struct{})
-	d.stopped = make(chan struct{})
-
-	// COM initialization and audio loop run on a single locked OS thread.
-	// We synchronize the init result via errCh.
-	errCh := make(chan error, 1)
-
-	go func() {
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		defer close(d.stopped)
-
-		if err := d.initCOM(bufferSizeMs); err != nil {
-			d.cleanupCOM()
-			errCh <- err
-			return
-		}
-		errCh <- nil
-
-		// Run the audio pull loop until Close signals d.done.
-		d.audioLoop()
-
-		// Teardown.
-		if d.client != nil {
-			_ = d.client.Stop() // best-effort
-			_ = d.client.Reset()
-		}
-		d.cleanupCOM()
-	}()
-
-	if err := <-errCh; err != nil {
-		return err
-	}
-
-	d.running = true
-	return nil
+	return d.open(&device{}, sampleRate, channels, bufferSizeMs)
 }
 
-// initCOM initializes all COM objects. Runs on the locked audio thread.
-func (d *Driver) initCOM(bufferSizeMs int) error {
-	if err := coInitializeEx(coinitMultithreaded); err != nil {
-		return fmt.Errorf("wasapi: %w", err)
-	}
+type device struct {
+	initialized          bool
+	sampleRate, channels int
+	enumerator           *iMMDeviceEnumerator
+	device               *iMMDevice
+	client               *iAudioClient
+	render               *iAudioRenderClient
+	event                uintptr
+	bufferFrames         uint32
+}
 
+func (d *device) open(rate, channels int) (uint32, error) {
+	d.sampleRate, d.channels = rate, channels
+	if err := coInitializeEx(coinitMultithreaded); err != nil {
+		return 0, fmt.Errorf("wasapi: %w", err)
+	}
+	d.initialized = true
+	if err := d.initCOM(); err != nil {
+		return 0, err
+	}
+	return d.bufferFrames, nil
+}
+
+func (d *device) initCOM() error {
 	// Device enumerator.
 	obj, err := coCreateInstance(&clsidMMDeviceEnumerator, &iidIMMDeviceEnumerator)
 	if err != nil {
@@ -143,7 +78,7 @@ func (d *Driver) initCOM(bufferSizeMs int) error {
 		CbSize:         0,
 	}
 
-	bufferDuration := referenceTimeFromMs(bufferSizeMs)
+	// The engine chooses the shared event-driven buffer and period.
 	streamFlags := uint32(audclntStreamflagsEventcallback |
 		audclntStreamflagsAutoconvertpcm |
 		audclntStreamflagsSrcDefaultQuality)
@@ -151,7 +86,7 @@ func (d *Driver) initCOM(bufferSizeMs int) error {
 	err = d.client.Initialize(
 		audclntSharemodeShared,
 		streamFlags,
-		bufferDuration,
+		0,
 		0, // periodicity (must be 0 for shared mode)
 		&format,
 	)
@@ -181,64 +116,25 @@ func (d *Driver) initCOM(bufferSizeMs int) error {
 	}
 	d.render = (*iAudioRenderClient)(svc)
 
-	// Pre-allocate mix buffer.
-	d.mixBuf = make([]float32, d.bufferFrames*uint32(d.channels))
-
 	return nil
 }
 
-// SetSource sets the audio data source. The driver pulls from this source
-// in its audio loop.
-func (d *Driver) SetSource(src Source) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.source = src
-}
+func (d *device) start() error             { return d.client.Start() }
+func (d *device) stop() error              { return d.client.Stop() }
+func (d *device) padding() (uint32, error) { return d.client.GetCurrentPadding() }
+func (d *device) wait() error              { return waitForSingleObject(d.event, 20) }
 
-// Start begins WASAPI audio streaming. The audio loop goroutine (already
-// running since Open) starts pulling samples from the source and writing
-// them to the hardware buffer.
-func (d *Driver) Start() error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	if !d.running {
-		return fmt.Errorf("wasapi: driver not open")
+func (d *device) write(samples []float32) error {
+	frames := uint32(len(samples) / d.channels)
+	data, err := d.render.GetBuffer(frames)
+	if err != nil {
+		return err
 	}
-
-	return d.client.Start()
+	copy(unsafe.Slice((*float32)(data), len(samples)), samples)
+	return d.render.ReleaseBuffer(frames, 0)
 }
 
-// Stop pauses audio playback without closing the device.
-func (d *Driver) Stop() error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-
-	if !d.running {
-		return nil
-	}
-
-	return d.client.Stop()
-}
-
-// Close stops playback, signals the audio goroutine to exit, and waits
-// for COM cleanup to finish.
-func (d *Driver) Close() error {
-	d.mu.Lock()
-	if !d.running {
-		d.mu.Unlock()
-		return nil
-	}
-	d.running = false
-	d.mu.Unlock()
-
-	close(d.done)
-	<-d.stopped // wait for COM cleanup on the audio thread
-	return nil
-}
-
-// cleanupCOM releases all COM resources. Must run on the COM thread.
-func (d *Driver) cleanupCOM() {
+func (d *device) close() error {
 	if d.render != nil {
 		d.render.Release()
 		d.render = nil
@@ -255,65 +151,12 @@ func (d *Driver) cleanupCOM() {
 		d.enumerator.Release()
 		d.enumerator = nil
 	}
+	var err error
 	if d.event != 0 {
-		closeHandle(d.event)
-		d.event = 0
+		err = closeHandle(d.event)
 	}
-	coUninitialize()
-}
-
-// audioLoop runs on the COM goroutine. It waits for WASAPI buffer-ready
-// events, pulls samples from the source, and writes them to the render
-// buffer. Exits when d.done is closed.
-func (d *Driver) audioLoop() {
-	for {
-		select {
-		case <-d.done:
-			return
-		default:
-		}
-
-		// Wait for WASAPI to signal buffer availability (timeout 50ms
-		// ensures we check d.done periodically even if no audio plays).
-		waitForSingleObject(d.event, 50)
-
-		// How many frames are already queued.
-		padding, err := d.client.GetCurrentPadding()
-		if err != nil {
-			continue
-		}
-
-		available := d.bufferFrames - padding
-		if available == 0 {
-			continue
-		}
-
-		// Get writable region from WASAPI.
-		data, err := d.render.GetBuffer(available)
-		if err != nil {
-			continue
-		}
-
-		samples := d.mixBuf[:available*uint32(d.channels)]
-
-		// Zero the scratch buffer.
-		for i := range samples {
-			samples[i] = 0
-		}
-
-		// Pull audio from the source.
-		d.mu.Lock()
-		src := d.source
-		d.mu.Unlock()
-
-		if src != nil {
-			_, _ = src.ReadFloat32s(samples) // Mixer never errors
-		}
-
-		// Copy to the WASAPI buffer.
-		dst := unsafe.Slice((*float32)(data), available*uint32(d.channels))
-		copy(dst, samples)
-
-		_ = d.render.ReleaseBuffer(available, 0) // 0 = data written
+	if d.initialized {
+		coUninitialize()
 	}
+	return err
 }
