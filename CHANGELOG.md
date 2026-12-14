@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Raise the Go floor to 1.27: Go 1.25 is out of support since 1.27 shipped, 1.26 leaves the support
+  window when 1.28 ships (~Feb 2027), and one supported version keeps the CI matrix honest.
+
 ## [0.1.0] - 2026-05-10
 
 ### Added
