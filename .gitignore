@@ -13,9 +13,12 @@
 
 # Private dev docs (not committed)
 docs/dev/
+.pm/
 
 # AI settings
 .claude/
+.gode/
+.mcp.json
 
 # Test artifacts
 *.test
