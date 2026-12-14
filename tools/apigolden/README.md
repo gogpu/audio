@@ -15,10 +15,9 @@ git diff --exit-code tools/apigolden/testdata/   # must be empty
 
 ## The two contexts
 
-The package has two driver build contexts: the WASAPI driver on Windows and the null driver everywhere
-else (`driver_default_windows.go`, `driver_default_other.go`). Both are generated and committed; today
-their exported surface is identical (1 package / 14 identifiers), and the two files keep that a checked
-fact rather than an assumption. The `linux` golden stands for every `!windows` platform.
+The Windows amd64 snapshot covers WASAPI. The Linux amd64 snapshot also
+includes the PulseAudio constructor and driver methods. Linux arm64 shares
+that surface. Unsupported targets use the null driver.
 
 ## The floor
 
