@@ -4,7 +4,7 @@ Thank you for your interest in contributing to gogpu/audio! This document covers
 
 ## Prerequisites
 
-- **Go 1.25+** ([download](https://go.dev/dl/))
+- **Go 1.27+** ([download](https://go.dev/dl/))
 - **golangci-lint** (`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest`)
 
 ## Building

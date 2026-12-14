@@ -2,6 +2,8 @@ name: CI
 
 env:
   CGO_ENABLED: "0"
+  # Never download a newer Go behind our back: the job must run the Go it asked for.
+  GOTOOLCHAIN: local
 
 on:
   push:
@@ -22,7 +24,7 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        go-version: ['1.25']
+        go-version: ['1.27']
 
     steps:
     - name: Checkout code
@@ -49,7 +51,7 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        go-version: ['1.25']
+        go-version: ['1.27']
 
     steps:
     - name: Checkout code
@@ -93,7 +95,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@v5
       with:
-        go-version: '1.25'
+        go-version: '1.27'
         cache: true
 
     - name: Run golangci-lint
@@ -113,7 +115,7 @@ jobs:
     - name: Set up Go
       uses: actions/setup-go@v5
       with:
-        go-version: '1.25'
+        go-version: '1.27'
         cache: true
 
     - name: Check formatting

@@ -29,6 +29,8 @@
 
 Part of the [gogpu GPU computing ecosystem](https://github.com/gogpu) (~800K+ LOC Pure Go).
 
+**Requires:** Go 1.27+
+
 ## Features
 
 - **Pure Go** — zero CGO on all platforms. Uses goffi/syscall for platform calls

@@ -1,6 +1,6 @@
 # audio
 
-> audio is a Pure Go audio output library for the GoGPU ecosystem: PCM playback, a WAV decoder, a multi-channel mixer with per-player volume, and io.Reader-based streams, with playback on a background goroutine so it never blocks rendering. A Context (NewContext) owns the device; Context.PlayWAV plays WAV data and Context.NewPlayer plays any PCM io.Reader. Platform drivers: WASAPI on Windows works today. On macOS and Linux the default driver is a silent null driver; CoreAudio and PulseAudio drivers are planned. Zero CGO, Go 1.25+. Early and pre-1.0: the API may change.
+> audio is a Pure Go audio output library for the GoGPU ecosystem: PCM playback, a WAV decoder, a multi-channel mixer with per-player volume, and io.Reader-based streams, with playback on a background goroutine so it never blocks rendering. A Context (NewContext) owns the device; Context.PlayWAV plays WAV data and Context.NewPlayer plays any PCM io.Reader. Platform drivers: WASAPI on Windows works today. On macOS and Linux the default driver is a silent null driver; CoreAudio and PulseAudio drivers are planned. Zero CGO, Go 1.27+. Early and pre-1.0: the API may change.
 
 ## Docs
 
