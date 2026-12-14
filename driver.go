@@ -4,8 +4,8 @@
 package audio
 
 // Driver is the platform audio output interface.
-// Implementations exist per platform: WASAPI (Windows), CoreAudio (macOS),
-// PulseAudio (Linux). The NullDriver is provided for testing and headless use.
+// The platform implementations are WASAPI (Windows) and PulseAudio (Linux, opt-in on FreeBSD).
+// NullDriver is available for testing, headless use and unsupported targets.
 //
 // Drivers use a pull model: a background goroutine reads PCM data from the
 // source (typically the Mixer) and feeds it to the hardware. This matches
