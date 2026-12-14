@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Web Audio driver smoke test</title>
+<button disabled>Run silent audio test</button>
+<pre id="result">Loading…</pre>
+<script src="wasm_exec.js"></script>
+<script>
+"use strict";
+
+const result = document.querySelector("#result");
+const button = document.querySelector("button");
+
+// Render on a silent clock, with a real AnalyserNode in the output path.
+// Refuse to run on browsers without a silent sink.
+if (!("setSinkId" in AudioContext.prototype)) {
+    throw new Error("A browser with AudioContext silent sink support is required");
+}
+window.AudioContext = class extends AudioContext {
+    constructor(options) {
+        super({...options, sinkId: {type: "none"}});
+        if (this.sinkId.type !== "none") throw new Error("Expected silent sink");
+        this.probe = this.createAnalyser();
+        this.probe.fftSize = 4096;
+        this.probe.connect(this.destination);
+        window.testContext = this;
+    }
+    createBufferSource() {
+        const node = super.createBufferSource();
+        const connect = node.connect.bind(node);
+        node.connect = output => {
+            if (output !== this.destination) throw new Error("Unexpected destination");
+            return connect(this.probe);
+        };
+        return node;
+    }
+};
+
+window.testSignal = function () {
+    const x = new Float32Array(testContext.probe.fftSize);
+    testContext.probe.getFloatTimeDomainData(x);
+    let first = 0, last = 0, count = 0, sum = 0;
+    for (let i = 0; i < x.length; i++) {
+        sum += x[i] * x[i];
+        if (x[i-1] <= 0 && x[i] > 0) {
+            if (count++ === 0) first = i;
+            last = i;
+        }
+    }
+    return {
+        rms: Math.sqrt(sum / x.length),
+        hz: count > 1 ? testContext.sampleRate * (count - 1) / (last - first) : 0,
+    };
+};
+window.awaitClick = function (start) {
+    button.onclick = () => {
+        button.disabled = true;
+        button.onclick = null;
+        start();
+    };
+    result.textContent = "Click to start";
+    button.disabled = false;
+};
+
+const go = new Go();
+go.argv = ["audio.test", "-test.run", "^TestWebAudioBrowser$", "-test.v"];
+go.exit = code => { result.textContent = code === 0 ? "PASS" : "FAIL"; };
+WebAssembly.instantiateStreaming(fetch("audio.test.wasm"), go.importObject)
+    .then(module => go.run(module.instance))
+    .catch(error => { result.textContent = String(error); });
+</script>
