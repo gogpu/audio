@@ -23,13 +23,13 @@
 
 ---
 
+**Requirements:** Go 1.27 or newer
+
 ## Overview
 
 **audio** is a Pure Go audio engine for the [gogpu](https://github.com/gogpu) ecosystem. It provides low-latency PCM audio output, WAV decoding, and multi-channel mixing using platform-native APIs — without CGO.
 
 Part of the [gogpu GPU computing ecosystem](https://github.com/gogpu) (~800K+ LOC Pure Go).
-
-**Requires:** Go 1.27+
 
 ## Features
 
