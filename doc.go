@@ -6,8 +6,9 @@
 //
 // Platform drivers:
 //   - Windows: WASAPI (Windows Audio Session API)
-//   - macOS: CoreAudio (AudioUnit via goffi)
-//   - Linux: PulseAudio (native protocol, Pure Go)
+//   - macOS and iOS: Core Audio (Audio Queue via goffi)
+//     with host-managed AVAudioSession on iOS
+//   - Other targets: NullDriver
 //
 // This package is part of the gogpu ecosystem (https://github.com/gogpu).
 // For simple UI feedback sounds (button clicks, notifications), use
