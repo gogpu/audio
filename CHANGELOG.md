@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-18
+
+### Added
+
+- **Mozart example** — `examples/mozart` plays ten bars of the "Eine Kleine Nachtmusik" Allegro as a square
+  wave through WASAPI (Casio watch style).
+- **Public-API golden** — `tools/apigolden` freezes the module's exported surface as a re-runnable
+  signature golden: the 14 identifiers rendered for the Windows WASAPI and the non-Windows null-driver
+  builds (#8).
+
+### Fixed
+
+- **Bounded WAV chunk parsing** — `DecodeWAV` now bounds each declared chunk size by the bytes remaining
+  before converting it to `int` (an unsigned 32-bit size above `MaxInt` wrapped on 32-bit targets and could
+  produce invalid slice bounds) and keeps chunk-end and padding arithmetic inside the input range; truncated
+  chunks and a missing pad byte at EOF are tolerated as before (#5, by @besmpl).
+
 ### Changed
 
 - **Go 1.27 floor.** Requires Go 1.27 or newer (was Go 1.25). Go 1.25 is out of support since 1.27 shipped,
@@ -14,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   honest. `go.mod` moves to `go 1.27.0` (the `tools/` module follows), CI reads the Go version from `go.mod`
   with `GOTOOLCHAIN: local`, and the README requirements line follows. PATCH-level: the public interface is
   unchanged.
+- `golang.org/x/sys` updated to v0.51.0 (was v0.46.0).
+- Documentation: AGENTS.md and llms.txt added, README examples and star-history chart, and platform support
+  statements across README, doc comments, AGENTS.md and CONTRIBUTING aligned with the shipped driver —
+  WASAPI on Windows; CoreAudio (macOS) and PulseAudio (Linux) planned.
 
 ## [0.1.0] - 2026-05-10
 
