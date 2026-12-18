@@ -5,9 +5,11 @@
 // audio output, WAV decoding, and multi-channel mixing.
 //
 // Platform drivers:
-//   - Windows: WASAPI (Windows Audio Session API)
-//   - macOS: CoreAudio (AudioUnit via goffi)
-//   - Linux: PulseAudio (native protocol, Pure Go)
+//   - Windows: WASAPI (Windows Audio Session API) — implemented
+//   - macOS: CoreAudio — planned
+//   - Linux: PulseAudio — planned
+//
+// On platforms without a driver, the null driver discards output.
 //
 // This package is part of the gogpu ecosystem (https://github.com/gogpu).
 // For simple UI feedback sounds (button clicks, notifications), use

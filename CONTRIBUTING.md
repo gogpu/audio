@@ -62,14 +62,13 @@ wav.go          WAV decoder (Pure Go)
 mixer.go        Multi-channel mixer
 ```
 
-Platform drivers (planned):
-- `driver_wasapi.go` — Windows WASAPI (COM via syscall)
-- `driver_coreaudio.go` — macOS CoreAudio (AudioUnit via goffi)
-- `driver_pulse.go` — Linux PulseAudio (native protocol, Pure Go)
+Platform drivers:
+- Windows — WASAPI in `internal/wasapi/`, selected by `driver_default_windows.go`
+- macOS (CoreAudio) and Linux (PulseAudio) — planned; until they land those platforms use the null driver (`driver_default_other.go`)
 
 ## Priority Areas
 
-1. **Platform drivers** — WASAPI, CoreAudio, PulseAudio implementations
+1. **Platform drivers** — CoreAudio (macOS) and PulseAudio (Linux) implementations
 2. **Format decoders** — OGG Vorbis, MP3 (Pure Go)
 3. **Testing** — cross-platform audio output verification
 4. **Documentation** — examples, API guides

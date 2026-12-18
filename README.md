@@ -9,7 +9,7 @@
 <h1 align="center">audio</h1>
 
 <p align="center">
-  <strong>Pure Go audio engine for Windows, macOS, and Linux</strong><br>
+  <strong>Pure Go audio engine — WASAPI on Windows today; macOS and Linux planned</strong><br>
   Zero CGO. PCM output. WAV decoding. Mixing. Platform-native drivers.
 </p>
 
@@ -33,8 +33,8 @@ Part of the [gogpu GPU computing ecosystem](https://github.com/gogpu) (~800K+ LO
 
 ## Features
 
-- **Pure Go** — zero CGO on all platforms. Uses goffi/syscall for platform calls
-- **Platform-native drivers** — WASAPI (Windows), CoreAudio (macOS), PulseAudio (Linux)
+- **Pure Go** — zero CGO on all platforms; the Windows WASAPI driver calls COM through `syscall.SyscallN`
+- **Platform-native drivers** — WASAPI (Windows) working today; CoreAudio (macOS) and PulseAudio (Linux) planned
 - **WAV decoder** — Pure Go WAV file parsing and playback
 - **Mixer** — multi-channel audio mixing with per-channel volume
 - **io.Reader streams** — composable audio pipeline (decoder → mixer → driver)
