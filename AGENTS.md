@@ -1,10 +1,10 @@
 # AGENTS.md — audio
 
-> Pure Go audio engine. WASAPI/CoreAudio/PulseAudio, zero CGO.
+> Pure Go audio engine. WASAPI (Windows) today; CoreAudio and PulseAudio planned. Zero CGO.
 
 ## What is audio
 
-Pure Go audio engine with platform-native drivers: WASAPI (Windows), CoreAudio (macOS), PulseAudio (Linux). WAV decoder, Mixer for layering sounds. Zero CGO.
+Pure Go audio engine with platform-native drivers: WASAPI (Windows) working today; CoreAudio (macOS) and PulseAudio (Linux) planned. WAV decoder, Mixer for layering sounds. Zero CGO.
 
 Part of the [GoGPU ecosystem](https://github.com/gogpu) — but can be used independently.
 
