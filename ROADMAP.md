@@ -4,18 +4,25 @@
 
 **audio** is a Pure Go audio engine for the [gogpu](https://github.com/gogpu) ecosystem — PCM output, decoding, mixing, with platform-native drivers. Zero CGO.
 
-## Current: v0.1.0
+## Current: v0.1.1
 
 - WASAPI driver (Windows) — COM vtable via syscall.SyscallN, shared mode, event-driven
 - Audio Context (singleton, sample rate/channels config, auto-selects platform driver)
 - Player (io.Reader, play/pause/stop/volume)
 - Pull-model Driver interface (ReadFloat32er) + NullDriver
-- WAV decoder (8/16/24/32-bit PCM, 32-bit float)
+- WAV decoder (8/16/24/32-bit PCM, 32-bit float; bounded against malformed chunk sizes)
 - Mixer (multi-channel, volume, clamping)
 - internal/wasapi/ (COM vtable structs, hidden from public API)
-- CI workflow (3 platforms)
+- CI workflow (3 platforms, go.mod minimum leg, README parity check)
 
 ## Released
+
+### v0.1.1 (2026-12-18)
+- [x] Bounded WAV chunk parsing (#5)
+- [x] Go 1.27 floor, uniform Go-version statement, CI minimum and README-parity gates
+- [x] golang.org/x/sys v0.51.0
+- [x] Mozart example, public-API golden tooling
+- [x] Platform support statements aligned with the shipped Windows WASAPI driver
 
 ### v0.1.0 (2026-05-10)
 - [x] WASAPI driver (Windows)
