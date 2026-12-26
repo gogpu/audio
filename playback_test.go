@@ -153,6 +153,40 @@ func TestPlaybackFinite(t *testing.T) {
 	}
 }
 
+func TestPlaybackInvalidSamples(t *testing.T) {
+	// Invalid samples are skipped one by one; one bad source never affects
+	// the others.
+	c, src := playbackContext(t)
+	bad := c.NewPlayer(makePCMReader([]float32{
+		float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1)),
+		float32(math.NaN()), float32(math.Inf(-1)), float32(math.Inf(1)),
+	}))
+	bad.Play()
+	good := c.NewPlayer(makePCMReader([]float32{.5, -.5, .25, -.25, .125, -.125}))
+	good.Play()
+	checkPull(t, src, .5, -.5, .25, -.25, .125, -.125)
+
+	// A single source mixing invalid and valid samples: only the invalid
+	// samples are dropped.
+	c2, src2 := playbackContext(t)
+	mixed := c2.NewPlayer(makePCMReader([]float32{
+		float32(math.NaN()), .25, float32(math.Inf(1)), -.5, float32(math.Inf(-1)), .75,
+	}))
+	mixed.Play()
+	checkPull(t, src2, 0, .25, 0, -.5, 0, .75)
+
+	// Values at the float32 range limits, zero and subnormals are finite and
+	// must pass through.
+	c3, src3 := playbackContext(t)
+	edge := c3.NewPlayer(makePCMReader([]float32{
+		math.MaxFloat32, -math.MaxFloat32,
+		math.SmallestNonzeroFloat32, -math.SmallestNonzeroFloat32,
+		0, float32(math.Copysign(0, -1)),
+	}))
+	edge.Play()
+	checkPull(t, src3, 1, -1, math.SmallestNonzeroFloat32, -math.SmallestNonzeroFloat32, 0, 0)
+}
+
 func TestPlaybackConcurrentMixers(t *testing.T) {
 	c, _ := playbackContext(t)
 	p := c.NewPlayer(makePCMReader(make([]float32, 1024*32)))
