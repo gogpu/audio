@@ -84,7 +84,7 @@ func (m *Mixer) Mix(out []float32) {
 		prune = prune || p.done
 		p.mu.Unlock()
 		for i, v := range m.buf[:n] {
-			if !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0) {
+			if v >= -math.MaxFloat32 && v <= math.MaxFloat32 {
 				out[i] += v * vol
 			}
 		}
